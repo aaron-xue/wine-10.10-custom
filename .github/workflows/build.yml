@@ -43,21 +43,18 @@ jobs:
             libfreetype-dev \
             libgl1-mesa-dev \
             libgnutls28-dev \
-            libgphoto2-dev \
+            libgstreamer1.0-dev \
+            libgstreamer-plugins-base1.0-dev \
             libice-dev \
             libkrb5-dev \
             libosmesa6-dev \
-            libpcsclite-dev \
             libpulse-dev \
-            libsane-dev \
             libsdl2-dev \
             libswresample-dev \
             libswscale-dev \
             libudev-dev \
-            libusb-1.0-0-dev \
             libv4l-dev \
             libvulkan-dev \
-            libwayland-dev \
             libx11-dev \
             libxcomposite-dev \
             libxcursor-dev \
@@ -94,12 +91,22 @@ jobs:
         run: |
           mkdir -p build
           cd build
-          ../configure -q -C --enable-archs=i386,x86_64 --with-mingw --prefix=/opt/wine
+          ../configure -q -C --enable-archs=i386,x86_64 --with-mingw --prefix=/opt/wine \
+            --disable-win16 \
+            --without-gphoto --without-sane --without-usb --without-wayland --without-pcsclite
           make -j"$(nproc)"
 
       - name: Install into rootfs
         run: |
-          make -C build install-lib DESTDIR="$PWD/rootfs"
+          make -C build install DESTDIR="$PWD/rootfs"
+          # 参考 rootfs 只保留运行时文件 + bin 下的开发工具，不含开发头文件/导入库/man/desktop 入口
+          rm -rf rootfs/opt/wine/include
+          rm -rf rootfs/opt/wine/share/man
+          rm -rf rootfs/opt/wine/share/applications
+          rm -f  rootfs/opt/wine/lib/wine/*.a
+          # winebth 无条件构建，参考 rootfs 中不存在，手动移除
+          rm -f  rootfs/opt/wine/lib/wine/x86_64-unix/winebth.so
+          rm -f  rootfs/opt/wine/lib/wine/x86_64-windows/winebth.sys
 
       - name: Verify files against reference rootfs
         run: |
