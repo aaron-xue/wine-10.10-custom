@@ -78,7 +78,7 @@ jobs:
         uses: hendrikmuhs/ccache-action@v1.2
         with:
           key: ${{ runner.os }}-${{ github.job }}
-          max-size: 1G
+          max-size: 2G
 
       - name: Generate build files
         run: |
@@ -89,6 +89,10 @@ jobs:
 
       - name: Configure and build (WoW64)
         run: |
+          # 让 MinGW 交叉编译器也走 ccache，否则 PE 部分（构建大头）每次冷编译
+          export CC="ccache gcc"
+          export i386_CC="ccache i686-w64-mingw32-gcc"
+          export x86_64_CC="ccache x86_64-w64-mingw32-gcc"
           mkdir -p build
           cd build
           ../configure -q -C --enable-archs=i386,x86_64 --with-mingw --prefix=/opt/wine \
