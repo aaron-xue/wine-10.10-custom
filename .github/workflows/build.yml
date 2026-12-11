@@ -145,8 +145,11 @@ jobs:
       - name: Smoke test (run wine)
         run: |
           set -euo pipefail
-          # wine is installed under DESTDIR but expects /opt/wine at runtime
+          # wine 二进制硬编码了 Winlator 的安卓路径，在 runner 上模拟这些路径
           sudo ln -sfn "$PWD/rootfs/opt/wine" /opt/wine
+          sudo mkdir -p /data/data/com.winlator/files
+          sudo ln -sfn "$PWD/rootfs" /data/data/com.winlator/files/rootfs
+          mkdir -p rootfs/tmp
           export WINEPREFIX="$PWD/prefix"
           export WINEDEBUG=-all
           /opt/wine/bin/wine --version
