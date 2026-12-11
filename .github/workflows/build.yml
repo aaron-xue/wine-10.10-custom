@@ -93,6 +93,9 @@ jobs:
           export CC="ccache gcc"
           export i386_CC="ccache i686-w64-mingw32-gcc"
           export x86_64_CC="ccache x86_64-w64-mingw32-gcc"
+          # 去掉 -g 调试符号：参考 rootfs 是 release 构建，带 -g 会让产物膨胀到几百 MB
+          export CFLAGS="-O2"
+          export CROSSCFLAGS="-O2"
           mkdir -p build
           cd build
           ../configure -q -C --enable-archs=i386,x86_64 --with-mingw --prefix=/opt/wine \
