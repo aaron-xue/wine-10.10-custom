@@ -105,9 +105,8 @@ jobs:
           rm -rf rootfs/opt/wine/share/applications
           # 导入库 .a 分布在 lib/wine/i386-windows 与 x86_64-windows 子目录，需递归删除
           find rootfs/opt/wine/lib/wine -name '*.a' -delete
-          # winebth 无条件构建，参考 rootfs 中不存在，手动移除
-          rm -f  rootfs/opt/wine/lib/wine/x86_64-unix/winebth.so
-          rm -f  rootfs/opt/wine/lib/wine/x86_64-windows/winebth.sys
+          # winebth 无条件构建，参考 rootfs 中不存在，手动移除（i386/x86_64 各子目录都要删）
+          find rootfs/opt/wine/lib/wine -name 'winebth.*' -delete
 
       - name: Verify files against reference rootfs
         run: |
