@@ -2217,6 +2217,8 @@ Window create_client_window( HWND hwnd, const XVisualInfo *visual, Colormap colo
         {
             XChangeProperty( gdi_display, data->client_window, x11drv_atom(_NET_WM_GPU_INFO),
                              XA_CARDINAL, 8, PropModeReplace, (unsigned char *)gpu_info, strlen(gpu_info) );
+            XChangeProperty( gdi_display, data->client_window, x11drv_atom(_MESA_DRV_ENGINE_NAME),
+                             XA_STRING, 8, PropModeReplace, (unsigned char *)gpu_info, strlen(gpu_info) );
         }
 
         XMapWindow( gdi_display, data->client_window );

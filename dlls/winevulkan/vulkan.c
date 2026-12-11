@@ -1002,6 +1002,8 @@ VkResult wine_vkCreateInstance(const VkInstanceCreateInfo *create_info,
 
         if (app_info->pEngineName && !strcmp(app_info->pEngineName, "idTech"))
             instance->quirks |= WINEVULKAN_QUIRK_GET_DEVICE_PROC_ADDR;
+
+        instance->obj.engine_name = app_info->pEngineName ? strdup(app_info->pEngineName) : NULL;
     }
 
     TRACE("Created instance %p, host_instance %p.\n", instance, instance->obj.host.instance);
@@ -1056,6 +1058,7 @@ void wine_vkDestroyInstance(VkInstance client_instance, const VkAllocationCallba
 
     if (instance->objects.compare) pthread_rwlock_destroy(&instance->objects_lock);
     free(instance->utils_messengers);
+    free(instance->obj.engine_name);
     free(instance);
 }
 

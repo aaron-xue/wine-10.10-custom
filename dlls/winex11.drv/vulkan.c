@@ -115,6 +115,21 @@ static VkResult X11DRV_vulkan_surface_create( HWND hwnd, const struct vulkan_ins
         free( surface );
         return VK_ERROR_OUT_OF_HOST_MEMORY;
     }
+
+    if (wnd_gpu_info && instance->engine_name)
+    {
+        const char *engine_name = NULL;
+
+        if (strstr( instance->engine_name, "dxvk" ) || strstr( instance->engine_name, "DXVK" ))
+            engine_name = "DXVK";
+        else if (strstr( instance->engine_name, "vkd3d" ) || strstr( instance->engine_name, "VKD3D" ))
+            engine_name = "VKD3D";
+
+        if (engine_name)
+            XChangeProperty( gdi_display, surface->window, x11drv_atom(_MESA_DRV_ENGINE_NAME),
+                             XA_STRING, 8, PropModeReplace, (unsigned char *)engine_name, strlen( engine_name ) );
+    }
+
     NtUserGetClientRect( hwnd, &surface->rect, NtUserGetDpiForWindow( hwnd ) );
 
     info.window = surface->window;
