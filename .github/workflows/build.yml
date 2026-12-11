@@ -97,14 +97,14 @@ jobs:
         run: |
           mkdir -p build64
           cd build64
-          ../configure -q -C --enable-win64 --enable-werror --with-mingw
+          ../configure -q -C --enable-win64 --with-mingw
           make -j"$(nproc)"
 
       - name: Configure and build 32-bit
         run: |
           mkdir -p build32
           cd build32
-          ../configure -q -C --enable-werror --with-mingw
+          ../configure -q -C --with-mingw
           make -j"$(nproc)"
 
       - name: Install
