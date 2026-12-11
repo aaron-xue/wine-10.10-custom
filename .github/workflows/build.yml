@@ -1,0 +1,122 @@
+name: Build Wine
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-linux:
+    name: Build (Ubuntu)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Add i386 architecture
+        run: |
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+
+      - name: Install build dependencies
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          sudo apt-get install -y --no-install-recommends \
+            gcc gcc-multilib \
+            gcc-mingw-w64-x86-64 gcc-mingw-w64-i686 \
+            autoconf automake flex bison perl gettext git make \
+            libasound2-dev:amd64 libasound2-dev:i386 \
+            libavutil-dev:amd64 libavutil-dev:i386 \
+            libavformat-dev:amd64 libavformat-dev:i386 \
+            libavcodec-dev:amd64 libavcodec-dev:i386 \
+            libcapi20-dev:amd64 libcapi20-dev:i386 \
+            libcups2-dev:amd64 libcups2-dev:i386 \
+            libdbus-1-dev:amd64 libdbus-1-dev:i386 \
+            libfontconfig-dev:amd64 libfontconfig-dev:i386 \
+            libfreetype-dev:amd64 libfreetype-dev:i386 \
+            libgl1-mesa-dev:amd64 libgl1-mesa-dev:i386 \
+            libgnutls28-dev:amd64 libgnutls28-dev:i386 \
+            libgphoto2-dev:amd64 libgphoto2-dev:i386 \
+            libice-dev:amd64 libice-dev:i386 \
+            libkrb5-dev:amd64 libkrb5-dev:i386 \
+            libosmesa6-dev:amd64 libosmesa6-dev:i386 \
+            libpcap-dev:amd64 libpcap-dev:i386 \
+            libpcsclite-dev \
+            libpulse-dev:amd64 libpulse-dev:i386 \
+            libsane-dev:amd64 libsane-dev:i386 \
+            libsdl2-dev:amd64 libsdl2-dev:i386 \
+            libswresample-dev:amd64 libswresample-dev:i386 \
+            libswscale-dev:amd64 libswscale-dev:i386 \
+            libudev-dev:amd64 libudev-dev:i386 \
+            libusb-1.0-0-dev:amd64 libusb-1.0-0-dev:i386 \
+            libv4l-dev:amd64 libv4l-dev:i386 \
+            libvulkan-dev:amd64 libvulkan-dev:i386 \
+            libwayland-dev:amd64 libwayland-dev:i386 \
+            libx11-dev:amd64 libx11-dev:i386 \
+            libxcomposite-dev:amd64 libxcomposite-dev:i386 \
+            libxcursor-dev:amd64 libxcursor-dev:i386 \
+            libxext-dev:amd64 libxext-dev:i386 \
+            libxi-dev:amd64 libxi-dev:i386 \
+            libxinerama-dev:amd64 libxinerama-dev:i386 \
+            libxkbcommon-dev:amd64 libxkbcommon-dev:i386 \
+            libxkbregistry-dev:amd64 libxkbregistry-dev:i386 \
+            libxrandr-dev:amd64 libxrandr-dev:i386 \
+            libxrender-dev:amd64 libxrender-dev:i386 \
+            libxxf86vm-dev:amd64 libxxf86vm-dev:i386 \
+            linux-libc-dev:amd64 linux-libc-dev:i386 \
+            ocl-icd-opencl-dev:amd64 ocl-icd-opencl-dev:i386 \
+            samba-dev \
+            unixodbc-dev:amd64 unixodbc-dev:i386 \
+            x11proto-dev \
+            ccache
+
+      - name: Setup ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: ${{ runner.os }}-${{ github.job }}
+          max-size: 1G
+
+      - name: Generate build files
+        run: |
+          ./tools/make_requests
+          ./tools/make_specfiles
+          ./tools/make_makefiles
+          autoreconf -f
+
+      - name: Configure and build 64-bit
+        run: |
+          mkdir -p build64
+          cd build64
+          ../configure -q -C --enable-win64 --enable-werror --with-mingw
+          make -j"$(nproc)"
+
+      - name: Configure and build 32-bit
+        run: |
+          mkdir -p build32
+          cd build32
+          ../configure -q -C --enable-werror --with-mingw
+          make -j"$(nproc)"
+
+      - name: Install
+        run: |
+          make -C build32 install-lib install-test DESTDIR="$PWD/usr/local"
+          make -C build64 install-lib install-test DESTDIR="$PWD/usr/local"
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: wine-ubuntu-${{ github.sha }}
+          path: usr/local/
+          if-no-files-found: error
+          retention-days: 7
