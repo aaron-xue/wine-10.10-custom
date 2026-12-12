@@ -201,7 +201,8 @@ jobs:
         run: |
           set -euo pipefail
           # 版本号格式：v<wine版本>-custom.<自增序号>，例如 v10.10-custom.1
-          wine_ver="$(cat VERSION)"
+          # VERSION 内容形如 "Wine version 10.10"，只取末尾版本号，并去掉可能的 CRLF
+          wine_ver="$(tr -d '\r' < VERSION | awk '{print $NF}')"
           prefix="v${wine_ver}-custom"
           max=0
           for t in $(git tag --list "${prefix}.*"); do
