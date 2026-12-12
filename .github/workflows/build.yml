@@ -17,7 +17,7 @@ concurrency:
 jobs:
   build-linux:
     name: Build (Ubuntu)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 120
 
     steps:
@@ -38,9 +38,6 @@ jobs:
             binutils-mingw-w64-x86-64 binutils-mingw-w64-i686 \
             autoconf automake flex bison perl gettext git make \
             libasound2-dev \
-            libavutil-dev \
-            libavformat-dev \
-            libavcodec-dev \
             libcapi20-dev \
             libcups2-dev \
             libdbus-1-dev \
@@ -55,9 +52,6 @@ jobs:
             libosmesa6-dev \
             libpulse-dev \
             libsdl2-dev \
-            libswresample-dev \
-            libswscale-dev \
-            libudev-dev \
             libv4l-dev \
             libvulkan-dev \
             libx11-dev \
@@ -73,7 +67,6 @@ jobs:
             libxxf86vm-dev \
             linux-libc-dev \
             ocl-icd-opencl-dev \
-            samba-dev \
             unixodbc-dev \
             x11proto-dev \
             xvfb \
@@ -106,7 +99,8 @@ jobs:
           cd build
           ../configure -q -C --enable-archs=i386,x86_64 --with-mingw --prefix=/opt/wine \
             --disable-win16 \
-            --without-gphoto --without-sane --without-usb --without-wayland --without-pcsclite
+            --without-gphoto --without-sane --without-usb --without-wayland --without-pcsclite \
+            --without-ffmpeg --without-udev --without-netapi --without-xshape
           make -j"$(nproc)"
 
       - name: Install into rootfs
