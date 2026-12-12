@@ -35,6 +35,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             gcc \
             gcc-mingw-w64-x86-64 gcc-mingw-w64-i686 \
+            binutils-mingw-w64-x86-64 binutils-mingw-w64-i686 \
             autoconf automake flex bison perl gettext git make \
             libasound2-dev \
             libavutil-dev \
@@ -127,9 +128,32 @@ jobs:
           find . -type f \( -name '*.so' -o -perm -u+x \) -print0 | while IFS= read -r -d '' f; do
             file -b "$f" | grep -q ELF && strip --strip-unneeded "$f" 2>/dev/null || true
           done
-          # PE：windows 侧 dll/exe/sys，用 mingw 的 strip
-          find lib/wine/x86_64-windows lib/wine/i386-windows -type f \( -name '*.dll' -o -name '*.exe' -o -name '*.sys' \) -print0 | \
-            xargs -0 -r x86_64-w64-mingw32-strip --strip-unneeded 2>/dev/null || true
+          # PE：windows 侧所有 PE 文件（dll/exe/sys/ocx/cpl/ax/acm/drv 等），用 file 检测 PE32 格式
+          # 关键：--strip-unneeded 对 PE 不彻底（COFF 符号表残留），必须用 --strip-all 才能清空符号表
+          find lib/wine/x86_64-windows lib/wine/i386-windows -type f -print0 | while IFS= read -r -d '' f; do
+            if file -b "$f" | grep -qE 'PE32'; then
+              x86_64-w64-mingw32-strip --strip-all "$f" 2>/dev/null || true
+            fi
+          done
+
+      - name: Verify PE symbols stripped
+        run: |
+          set -euo pipefail
+          cd rootfs/opt/wine
+          fails=0
+          for f in $(find lib/wine/x86_64-windows lib/wine/i386-windows -type f); do
+            if file -b "$f" | grep -qE 'PE32'; then
+              # 读 COFF 头的 NumberOfSymbols（e_lfanew + 4字节PE签名 + 12），strip 后应为 0
+              e_lfanew=$(od -An -j 0x3C -N 4 -t u4 "$f" | tr -d ' ')
+              nsyms=$(od -An -j $((e_lfanew + 16)) -N 4 -t u4 "$f" | tr -d ' ')
+              if [ "$nsyms" != "0" ]; then
+                echo "NOT STRIPPED: $f (nsyms=$nsyms)"
+                fails=$((fails+1))
+              fi
+            fi
+          done
+          echo "PE files with leftover COFF symbols: $fails"
+          test "$fails" -eq 0
 
       - name: Verify files against reference rootfs
         run: |
