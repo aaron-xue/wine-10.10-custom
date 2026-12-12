@@ -39,8 +39,6 @@ jobs:
             autoconf automake flex bison perl gettext git make \
             libasound2-dev \
             libcapi20-dev \
-            libcups2-dev \
-            libdbus-1-dev \
             libfontconfig-dev \
             libfreetype-dev \
             libgl1-mesa-dev \
@@ -51,7 +49,6 @@ jobs:
             libkrb5-dev \
             libosmesa6-dev \
             libpulse-dev \
-            libsdl2-dev \
             libv4l-dev \
             libvulkan-dev \
             libx11-dev \
@@ -101,7 +98,8 @@ jobs:
           ../configure -q -C --enable-archs=i386,x86_64 --with-mingw --prefix=/opt/wine \
             --disable-win16 \
             --without-gphoto --without-sane --without-usb --without-wayland --without-pcsclite \
-            --without-ffmpeg --without-udev --without-netapi --without-xshape
+            --without-ffmpeg --without-udev --without-netapi --without-xshape \
+            --without-cups --without-dbus --without-sdl --without-unwind
           make -j"$(nproc)"
 
       - name: Install into rootfs
