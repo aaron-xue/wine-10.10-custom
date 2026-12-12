@@ -93,8 +93,9 @@ jobs:
           export i386_CC="ccache i686-w64-mingw32-gcc"
           export x86_64_CC="ccache x86_64-w64-mingw32-gcc"
           # 去掉 -g 调试符号：参考 rootfs 是 release 构建，带 -g 会让产物膨胀到几百 MB
-          export CFLAGS="-O2"
-          export CROSSCFLAGS="-O2"
+          # -DNDEBUG：参考 rootfs 禁用了 assert（wineserver 无 __assert_fail 符号），必须对齐
+          export CFLAGS="-O2 -DNDEBUG"
+          export CROSSCFLAGS="-O2 -DNDEBUG"
           mkdir -p build
           cd build
           ../configure -q -C --enable-archs=i386,x86_64 --with-mingw --prefix=/opt/wine \
@@ -118,8 +119,10 @@ jobs:
       - name: Strip binaries
         run: |
           cd rootfs/opt/wine
-          # ELF：bin 下可执行文件 + x86_64-unix 下的 .so，去掉符号表（参考 rootfs 是 strip 过的）
-          find . -type f \( -name '*.so' -o -perm -u+x \) -print0 | while IFS= read -r -d '' f; do
+          # ELF：只 strip .so 动态库（参考 rootfs 的 .so 已去掉符号表）
+          # 注意：bin 下工具（wine/wineserver/widl/winebuild/winegcc/winedump/wmc/wrc）
+          #       参考 rootfs 保留 .symtab 符号表，不能 strip，否则无法逐字节对齐
+          find . -type f -name '*.so' -print0 | while IFS= read -r -d '' f; do
             file -b "$f" | grep -q ELF && strip --strip-unneeded "$f" 2>/dev/null || true
           done
           # PE：windows 侧所有 PE 文件（dll/exe/sys/ocx/cpl/ax/acm/drv 等），用 file 检测 PE32 格式
