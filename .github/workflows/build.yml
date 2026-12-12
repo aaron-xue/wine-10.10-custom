@@ -186,7 +186,8 @@ jobs:
         run: |
           set -euo pipefail
           # 参考 rootfs 用 zstd level 22（128MB 窗口）压缩；默认 level 3 只能压到 ~108MB
-          sudo tar -cf - -C full_rootfs . | zstd -22 -T0 -o wine-rootfs.tzst
+          # 不能用 -T 多线程：多线程会把窗口限制到 job size(8MB)，压缩比下降（~74MB）
+          sudo tar -cf - -C full_rootfs . | zstd -22 -o wine-rootfs.tzst
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
