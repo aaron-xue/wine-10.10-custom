@@ -115,6 +115,17 @@ jobs:
           # winebth 无条件构建，参考 rootfs 中不存在，手动移除（i386/x86_64 各子目录都要删）
           find rootfs/opt/wine/lib/wine -name 'winebth.*' -delete
 
+      - name: Strip binaries
+        run: |
+          cd rootfs/opt/wine
+          # ELF：bin 下可执行文件 + x86_64-unix 下的 .so，去掉符号表（参考 rootfs 是 strip 过的）
+          find . -type f \( -name '*.so' -o -perm -u+x \) -print0 | while IFS= read -r -d '' f; do
+            file -b "$f" | grep -q ELF && strip --strip-unneeded "$f" 2>/dev/null || true
+          done
+          # PE：windows 侧 dll/exe/sys，用 mingw 的 strip
+          find lib/wine/x86_64-windows lib/wine/i386-windows -type f \( -name '*.dll' -o -name '*.exe' -o -name '*.sys' \) -print0 | \
+            xargs -0 -r x86_64-w64-mingw32-strip --strip-unneeded 2>/dev/null || true
+
       - name: Verify files against reference rootfs
         run: |
           set -euo pipefail
@@ -154,14 +165,26 @@ jobs:
           /opt/wine/bin/wine --version
           echo "Smoke test passed."
 
-      - name: Package rootfs
+      - name: Assemble full rootfs
         run: |
-          tar --zstd -cf rootfs.tzst -C rootfs .
+          set -euo pipefail
+          # 以仓库里已提交的完整 rootfs（含 usr/etc 等系统文件）为底座，保留属主
+          mkdir -p full_rootfs
+          sudo tar --zstd -xf rootfs.tzst -C full_rootfs --same-owner
+          # 用新编译并 strip 过的 wine 替换原来的 opt/wine
+          sudo rm -rf full_rootfs/opt/wine
+          sudo cp -a rootfs/opt/wine full_rootfs/opt/wine
+          # 统一属主为 root，与参考 rootfs 保持一致
+          sudo chown -R 0:0 full_rootfs
+
+      - name: Package full rootfs
+        run: |
+          sudo tar --zstd -cf wine-rootfs.tzst -C full_rootfs .
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
           name: wine-rootfs-${{ github.sha }}
-          path: rootfs.tzst
+          path: wine-rootfs.tzst
           if-no-files-found: error
           retention-days: 7
