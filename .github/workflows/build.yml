@@ -6,6 +6,10 @@ on:
   pull_request:
   workflow_dispatch:
 
+# 发布 Release 需要写权限（创建 tag + release）
+permissions:
+  contents: write
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -72,7 +76,8 @@ jobs:
             unixodbc-dev \
             x11proto-dev \
             xvfb \
-            ccache
+            ccache \
+            zstd
 
       - name: Setup ccache
         uses: hendrikmuhs/ccache-action@v1.2
@@ -179,7 +184,9 @@ jobs:
 
       - name: Package full rootfs
         run: |
-          sudo tar --zstd -cf wine-rootfs.tzst -C full_rootfs .
+          set -euo pipefail
+          # 参考 rootfs 用 zstd level 22（128MB 窗口）压缩；默认 level 3 只能压到 ~108MB
+          sudo tar -cf - -C full_rootfs . | zstd -22 -T0 -o wine-rootfs.tzst
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
@@ -188,3 +195,31 @@ jobs:
           path: wine-rootfs.tzst
           if-no-files-found: error
           retention-days: 7
+
+      - name: Compute next version
+        id: version
+        run: |
+          set -euo pipefail
+          # 版本号格式：v<wine版本>-custom.<自增序号>，例如 v10.10-custom.1
+          wine_ver="$(cat VERSION)"
+          prefix="v${wine_ver}-custom"
+          max=0
+          for t in $(git tag --list "${prefix}.*"); do
+            n="${t##*.}"
+            [ "$n" -gt "$max" ] && max="$n"
+          done
+          next="${prefix}.$((max+1))"
+          echo "wine_ver=$wine_ver" >> "$GITHUB_OUTPUT"
+          echo "next=$next" >> "$GITHUB_OUTPUT"
+          echo "Next release version: $next"
+
+      - name: Publish release
+        if: github.event_name == 'push'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.next }}
+          name: Wine ${{ steps.version.outputs.wine_ver }} custom rootfs
+          files: wine-rootfs.tzst
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
