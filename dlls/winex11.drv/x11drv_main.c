@@ -192,7 +192,8 @@ static const char * const atom_names[NB_XATOMS - FIRST_XATOM] =
     "_NET_WM_HWND",
     "_NET_WM_WOW64",
     "_NET_WM_SURFACE",
-    "_NET_WM_GPU_INFO"
+    "_NET_WM_GPU_INFO",
+    "_MESA_DRV_ENGINE_NAME"
 };
 
 /***********************************************************************
