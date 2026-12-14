@@ -1990,7 +1990,7 @@ struct recv_socket_reply
     obj_handle_t wait;
     unsigned int options;
     int          nonblocking;
-    char __pad_20[4];
+    int          poll_fastpath;
 };
 
 

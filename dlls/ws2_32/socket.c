@@ -627,7 +627,12 @@ BOOL WINAPI DllMain( HINSTANCE instance, DWORD reason, void *reserved )
     switch (reason)
     {
     case DLL_PROCESS_ATTACH:
-        return !__wine_init_unix_call();
+        /* Treat unix library init failure as non-fatal so that prefix
+         * initialization can complete; socket calls will return errors later
+         * instead of aborting the process. */
+        if (__wine_init_unix_call())
+            WARN( "ws2_32 unix library init failed, socket calls will return errors\n" );
+        return TRUE;
 
     case DLL_THREAD_DETACH:
         free_per_thread_data();

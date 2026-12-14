@@ -617,6 +617,28 @@ static BOOL xattr_exists( const char **path, int *filedes, const char *name )
 #endif
 
 
+static dev_t xattr_less_devs[16];
+static LONG xattr_less_count;
+
+static BOOL xattr_less( const struct stat *st )
+{
+    LONG i, count = min( ReadNoFence( &xattr_less_count ), (LONG)ARRAY_SIZE(xattr_less_devs) );
+
+    for (i = 0; i < count; i++) if (xattr_less_devs[i] == st->st_dev) return TRUE;
+    return FALSE;
+}
+
+static void set_xattr_less( const struct stat *st )
+{
+    LONG i;
+
+    if (!S_ISREG( st->st_mode ) && !S_ISDIR( st->st_mode )) return;
+    if (xattr_less( st )) return;
+    i = InterlockedIncrement( &xattr_less_count ) - 1;
+    if (i < (LONG)ARRAY_SIZE(xattr_less_devs)) xattr_less_devs[i] = st->st_dev;
+}
+
+
 static int xattr_get( const char *path, const char *name, void *value, size_t size )
 {
 #ifdef __APPLE__
@@ -1617,6 +1639,12 @@ static ULONG hash_short_file_name( const WCHAR *name, int length, LPWSTR buffer 
 }
 
 
+static BOOLEAN is_hashed_short_name( const WCHAR *name, int length )
+{
+    return length >= 8 && name[4] == '~';
+}
+
+
 /***********************************************************************
  *           match_filename_part
  *
@@ -1897,12 +1925,18 @@ static int fd_get_file_info( int fd, unsigned int options, struct stat *st, ULON
     if ((options & FILE_OPEN_REPARSE_POINT) && fd_is_mount_point( fd, st ))
         *attr |= FILE_ATTRIBUTE_REPARSE_POINT;
 
+    if (xattr_less( st )) return ret;
+
     attr_len = xattr_fget( fd, SAMBA_XATTR_DOS_ATTRIB, attr_data, sizeof(attr_data)-1 );
     if (attr_len != -1)
         *attr |= parse_samba_dos_attrib_data( attr_data, attr_len );
     else
     {
-        if (errno == ENOTSUP) return ret;
+        if (errno == ENOTSUP)
+        {
+            set_xattr_less( st );
+            return ret;
+        }
 #ifdef ENODATA
         if (errno == ENODATA) return ret;
 #endif
@@ -2004,6 +2038,12 @@ static int get_file_info( const char *path, struct stat *st, ULONG *attr )
     }
     *attr |= get_file_attributes( st );
 
+    if (xattr_less( st ))
+    {
+        if (is_hidden_file( path )) *attr |= FILE_ATTRIBUTE_HIDDEN;
+        return ret;
+    }
+
     attr_len = xattr_get( path, SAMBA_XATTR_DOS_ATTRIB, attr_data, sizeof(attr_data)-1 );
     if (attr_len != -1)
         *attr |= parse_samba_dos_attrib_data( attr_data, attr_len );
@@ -2011,7 +2051,11 @@ static int get_file_info( const char *path, struct stat *st, ULONG *attr )
     {
         if (is_hidden_file( path ))
             *attr |= FILE_ATTRIBUTE_HIDDEN;
-        if (errno == ENOTSUP) return ret;
+        if (errno == ENOTSUP)
+        {
+            set_xattr_less( st );
+            return ret;
+        }
 #ifdef ENODATA
         if (errno == ENODATA) return ret;
 #endif
@@ -2792,13 +2836,22 @@ static NTSTATUS read_directory_data_getattrlist( struct dir_data *data, const ch
  * Read a single file from a directory by determining whether the file
  * identified by mask exists using stat.
  */
-static NTSTATUS read_directory_data_stat( struct dir_data *data, const char *unix_name )
+static NTSTATUS read_directory_data_stat( struct dir_data *data, const char *unix_name,
+                                          const UNICODE_STRING *mask )
 {
+    char cwd[PATH_MAX];
     struct stat st;
 
+    if (stat( unix_name, &st ) == -1)
+    {
+        if (errno != ENOENT || is_hashed_short_name( mask->Buffer, mask->Length / sizeof(WCHAR) ))
+            return STATUS_NO_SUCH_FILE;
+        if (!getcwd( cwd, sizeof(cwd) ) || get_dir_case_sensitivity( AT_FDCWD, cwd ))
+            return STATUS_NO_SUCH_FILE;
+        return STATUS_OBJECT_NAME_NOT_FOUND;
+    }
     /* if the file system is not case sensitive we can't find the actual name through stat() */
     if (!get_dir_case_sensitivity( AT_FDCWD, "." )) return STATUS_NO_SUCH_FILE;
-    if (stat( unix_name, &st ) == -1) return STATUS_NO_SUCH_FILE;
 
     TRACE( "found %s\n", debugstr_a(unix_name) );
 
@@ -2861,7 +2914,8 @@ static NTSTATUS read_directory_data( struct dir_data *data, int fd, const UNICOD
 #ifdef HAVE_GETATTRLIST
             if (!(status = read_directory_data_getattrlist( data, unix_name ))) return status;
 #endif
-            if (!(status = read_directory_data_stat( data, unix_name ))) return status;
+            if (!(status = read_directory_data_stat( data, unix_name, mask ))) return status;
+            if (status == STATUS_OBJECT_NAME_NOT_FOUND) return STATUS_SUCCESS;
         }
     }
 
@@ -3201,6 +3255,8 @@ static NTSTATUS find_file_in_dir( int root_fd, char *unix_name, int pos, const W
             close( fd );
         }
         /* fall through to normal handling */
+        if (!is_hashed_short_name( name, length ) && !get_dir_case_sensitivity( root_fd, unix_name ))
+            goto not_found;
     }
 #endif /* VFAT_IOCTL_READDIR_BOTH */
 
@@ -7162,8 +7218,11 @@ NTSTATUS WINAPI NtDeviceIoControlFile( HANDLE handle, HANDLE event, PIO_APC_ROUT
     }
 
     if (status == STATUS_NOT_SUPPORTED || status == STATUS_BAD_DEVICE_TYPE)
-        return server_ioctl_file( handle, event, apc, apc_context, io, code,
-                                  in_buffer, in_size, out_buffer, out_size );
+    {
+        status = server_ioctl_file( handle, event, apc, apc_context, io, code,
+                                    in_buffer, in_size, out_buffer, out_size );
+        if (device == FILE_DEVICE_BEEP || device == FILE_DEVICE_NETWORK) sock_server_ioctl_done( code );
+    }
     return status;
 }
 

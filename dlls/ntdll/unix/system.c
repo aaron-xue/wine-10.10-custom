@@ -4300,46 +4300,73 @@ NTSTATUS WINAPI NtPowerInformation( POWER_INFORMATION_LEVEL level, void *input, 
         if ((out_size / sizeof(PROCESSOR_POWER_INFORMATION)) < out_cpus) return STATUS_BUFFER_TOO_SMALL;
 #if defined(linux)
         {
+            static pthread_mutex_t power_info_mutex = PTHREAD_MUTEX_INITIALIZER;
+            static PROCESSOR_POWER_INFORMATION *cached_power;
+            static int cached_cpus;
+            static ULONGLONG cached_time;
             unsigned int val;
             char filename[128];
             FILE* f;
+            struct timespec ts;
+            ULONGLONG now;
 
-            for(i = 0; i < out_cpus; i++) {
-                snprintf(filename, sizeof(filename), "/sys/devices/system/cpu/cpu%d/cpufreq/cpuinfo_max_freq", i);
-                f = fopen(filename, "r");
-                if (f && (fscanf(f, "%u", &val) == 1)) {
-                    cpu_power[i].MaxMhz = val / 1000;
-                    fclose(f);
-                    cpu_power[i].CurrentMhz = cpu_power[i].MaxMhz;
-                }
-                else {
-                    if(i == 0) {
-                        cpu_power[0].CurrentMhz = mhz_from_cpuinfo();
-                        if(cpu_power[0].CurrentMhz == 0)
-                            cpu_power[0].CurrentMhz = cannedMHz;
+            clock_gettime( CLOCK_MONOTONIC, &ts );
+            now = (ULONGLONG)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+
+            mutex_lock( &power_info_mutex );
+            if (cached_power && cached_cpus == out_cpus && now - cached_time < 500)
+                memcpy( cpu_power, cached_power, out_cpus * sizeof(*cpu_power) );
+            else
+            {
+                for(i = 0; i < out_cpus; i++) {
+                    snprintf(filename, sizeof(filename), "/sys/devices/system/cpu/cpu%d/cpufreq/cpuinfo_max_freq", i);
+                    f = fopen(filename, "r");
+                    if (f && (fscanf(f, "%u", &val) == 1)) {
+                        cpu_power[i].MaxMhz = val / 1000;
+                        fclose(f);
+                        cpu_power[i].CurrentMhz = cpu_power[i].MaxMhz;
+                    }
+                    else {
+                        if(i == 0) {
+                            cpu_power[0].CurrentMhz = mhz_from_cpuinfo();
+                            if(cpu_power[0].CurrentMhz == 0)
+                                cpu_power[0].CurrentMhz = cannedMHz;
+                        }
+                        else
+                            cpu_power[i].CurrentMhz = cpu_power[0].CurrentMhz;
+                        cpu_power[i].MaxMhz = cpu_power[i].CurrentMhz;
+                        if(f) fclose(f);
+                    }
+
+                    snprintf(filename, sizeof(filename), "/sys/devices/system/cpu/cpu%d/cpufreq/scaling_max_freq", i);
+                    f = fopen(filename, "r");
+                    if(f && (fscanf(f, "%u", &val) == 1)) {
+                        cpu_power[i].MhzLimit = val / 1000;
+                        fclose(f);
                     }
                     else
-                        cpu_power[i].CurrentMhz = cpu_power[0].CurrentMhz;
-                    cpu_power[i].MaxMhz = cpu_power[i].CurrentMhz;
-                    if(f) fclose(f);
-                }
+                    {
+                        cpu_power[i].MhzLimit = cpu_power[i].MaxMhz;
+                        if(f) fclose(f);
+                    }
 
-                snprintf(filename, sizeof(filename), "/sys/devices/system/cpu/cpu%d/cpufreq/scaling_max_freq", i);
-                f = fopen(filename, "r");
-                if(f && (fscanf(f, "%u", &val) == 1)) {
-                    cpu_power[i].MhzLimit = val / 1000;
-                    fclose(f);
+                    cpu_power[i].Number = i;
+                    cpu_power[i].MaxIdleState = 0;     /* FIXME */
+                    cpu_power[i].CurrentIdleState = 0; /* FIXME */
                 }
-                else
+                if (cached_cpus != out_cpus)
                 {
-                    cpu_power[i].MhzLimit = cpu_power[i].MaxMhz;
-                    if(f) fclose(f);
+                    free( cached_power );
+                    cached_power = malloc( out_cpus * sizeof(*cpu_power) );
+                    cached_cpus = cached_power ? out_cpus : 0;
                 }
-
-                cpu_power[i].Number = i;
-                cpu_power[i].MaxIdleState = 0;     /* FIXME */
-                cpu_power[i].CurrentIdleState = 0; /* FIXME */
+                if (cached_power)
+                {
+                    memcpy( cached_power, cpu_power, out_cpus * sizeof(*cpu_power) );
+                    cached_time = now;
+                }
             }
+            mutex_unlock( &power_info_mutex );
         }
 #elif defined(__FreeBSD__) || defined (__FreeBSD_kernel__) || defined(__DragonFly__)
         {
