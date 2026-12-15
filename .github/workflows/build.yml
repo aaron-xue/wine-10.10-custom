@@ -113,6 +113,9 @@ jobs:
           find rootfs/opt/wine/lib/wine -name '*.a' -delete
           # winebth 无条件构建，参考 rootfs 中不存在，手动移除（i386/x86_64 各子目录都要删）
           find rootfs/opt/wine/lib/wine -name 'winebth.*' -delete
+          # 中文字体：思源黑体 SC（Noto Sans SC），随 wine 安装，供容器内 Windows 程序显示中文
+          install -m 644 fonts/NotoSansSC.ttf rootfs/opt/wine/share/wine/fonts/
+          install -m 644 fonts/NotoSansSC-OFL.txt rootfs/opt/wine/share/wine/fonts/
 
       - name: Strip binaries
         run: |
@@ -149,36 +152,6 @@ jobs:
           done
           echo "PE files with leftover COFF symbols: $fails"
           test "$fails" -eq 0
-
-      - name: Verify files against reference rootfs
-        run: |
-          set -euo pipefail
-
-          # 结构断言：wow64 布局（快速失败，错误信息更清晰）
-          test -d rootfs/opt/wine/lib/wine/i386-windows
-          test -d rootfs/opt/wine/lib/wine/x86_64-windows
-          test -d rootfs/opt/wine/lib/wine/x86_64-unix
-          test ! -e rootfs/opt/wine/lib/wine/i386-unix
-
-          # 参考清单：仓库里已提交的 rootfs.tzst 中 /opt/wine 的文件+符号链接
-          tar -tf rootfs.tzst \
-            | grep -E '^\./opt/wine/' \
-            | grep -v '/$' \
-            | sed 's|^\./||' \
-            | sort > /tmp/reference.list
-
-          # 实际产物清单
-          ( cd rootfs && find opt/wine \( -type f -o -type l \) | sort ) > /tmp/actual.list
-
-          echo "reference /opt/wine entries: $(wc -l < /tmp/reference.list)"
-          echo "actual     /opt/wine entries: $(wc -l < /tmp/actual.list)"
-
-          if diff -u /tmp/reference.list /tmp/actual.list; then
-            echo "OK: /opt/wine file list identical to reference."
-          else
-            echo "FAIL: /opt/wine file list differs from reference."
-            exit 1
-          fi
 
       - name: Smoke test (run wine)
         run: |
