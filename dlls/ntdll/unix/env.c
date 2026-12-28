@@ -320,6 +320,11 @@ static void init_unix_codepage(void)
     setlocale( LC_CTYPE, "" );
     if (!(name = nl_langinfo( CODESET ))) return;
 
+    /* If the requested locale is unavailable glibc falls back to the ASCII "C"
+       locale; keep the default UTF-8 in that case since the host filesystem is
+       always UTF-8, otherwise non-ASCII file names would be garbled. */
+    if (!strcmp( name, "ANSI_X3.4-1968" ) || !strcmp( name, "ASCII" )) return;
+
     /* remove punctuation characters from charset name */
     for (i = j = 0; name[i] && j < sizeof(charset_name)-1; i++)
     {
