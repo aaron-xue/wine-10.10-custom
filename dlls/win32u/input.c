@@ -1937,7 +1937,11 @@ static void notify_show_soft_keyboard(void)
     if (soft_keyboard_socket == -1)
     {
         soft_keyboard_socket = socket( AF_INET, SOCK_DGRAM, IPPROTO_UDP );
-        if (soft_keyboard_socket == -1) return;
+        if (soft_keyboard_socket == -1)
+        {
+            ERR( "failed to create soft keyboard socket\n" );
+            return;
+        }
     }
 
     memset( &addr, 0, sizeof(addr) );
@@ -1945,6 +1949,7 @@ static void notify_show_soft_keyboard(void)
     addr.sin_addr.s_addr = inet_addr( "127.0.0.1" );
     addr.sin_port = htons( WINLATOR_SOFT_KEYBOARD_PORT );
 
+    TRACE( "notifying host to show soft keyboard\n" );
     sendto( soft_keyboard_socket, &request, sizeof(request), 0,
             (struct sockaddr *)&addr, sizeof(addr) );
 }
@@ -1983,7 +1988,10 @@ static BOOL is_text_input_window( HWND hwnd )
     name.Length = 0;
     name.MaximumLength = sizeof(buffer);
 
-    if (!NtUserGetClassName( hwnd, FALSE, &name ) || !name.Length) return FALSE;
+    /* NtUserGetClassName returns the length as its return value and does not
+     * update name.Length, so check the return value directly. */
+    if (!NtUserGetClassName( hwnd, FALSE, &name )) return FALSE;
+    TRACE( "focus window class %s\n", debugstr_w( buffer ) );
 
     for (i = 0; i < ARRAY_SIZE(text_input_classes); i++)
         if (!wcsicmp( buffer, text_input_classes[i] )) return TRUE;
