@@ -30,6 +30,13 @@
 #pragma makedep unix
 #endif
 
+#include "config.h"
+
+#include <string.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+
 #include "ntstatus.h"
 #define WIN32_NO_STATUS
 #include "win32u_private.h"
@@ -1914,6 +1921,72 @@ BOOL WINAPI NtUserReleaseCapture(void)
     return set_capture_window( 0, 0, &previous );
 }
 
+/* Notify the Winlator host that the focused window expects text input, so it
+ * can show the on-screen keyboard automatically. This mirrors the request
+ * protocol used by winebus.sys (bus_winlator.c). */
+#define WINLATOR_SOFT_KEYBOARD_PORT 7947
+#define WINLATOR_REQUEST_SHOW_SOFT_KEYBOARD 23
+
+static int soft_keyboard_socket = -1;
+
+static void notify_show_soft_keyboard(void)
+{
+    struct sockaddr_in addr;
+    unsigned char request = WINLATOR_REQUEST_SHOW_SOFT_KEYBOARD;
+
+    if (soft_keyboard_socket == -1)
+    {
+        soft_keyboard_socket = socket( AF_INET, SOCK_DGRAM, IPPROTO_UDP );
+        if (soft_keyboard_socket == -1) return;
+    }
+
+    memset( &addr, 0, sizeof(addr) );
+    addr.sin_family = AF_INET;
+    addr.sin_addr.s_addr = inet_addr( "127.0.0.1" );
+    addr.sin_port = htons( WINLATOR_SOFT_KEYBOARD_PORT );
+
+    sendto( soft_keyboard_socket, &request, sizeof(request), 0,
+            (struct sockaddr *)&addr, sizeof(addr) );
+}
+
+/* Window classes that expect text input. */
+static BOOL is_text_input_window( HWND hwnd )
+{
+    static const WCHAR *text_input_classes[] =
+    {
+        L"Edit",
+        L"RichEdit",
+        L"RichEdit20A",
+        L"RichEdit20W",
+        L"RichEdit50W",
+        L"RICHEDIT50W",
+        L"Scintilla",
+        L"ComboBox",
+        L"ComboBoxEx32",
+        L"TEdit",
+        L"TMemo",
+        L"TRichEdit",
+        L"TRichEdit50",
+        L"TComboBoxEdit",
+        L"ATL:Edit",
+    };
+    UNICODE_STRING name;
+    WCHAR buffer[64];
+    unsigned int i;
+
+    buffer[0] = 0;
+    name.Buffer = buffer;
+    name.Length = 0;
+    name.MaximumLength = sizeof(buffer);
+
+    if (!NtUserGetClassName( hwnd, FALSE, &name ) || !name.Length) return FALSE;
+
+    for (i = 0; i < ARRAY_SIZE(text_input_classes); i++)
+        if (!wcsicmp( buffer, text_input_classes[i] )) return TRUE;
+
+    return FALSE;
+}
+
 /*****************************************************************
  *		set_focus_window
  *
@@ -1955,6 +2028,8 @@ static HWND set_focus_window( HWND hwnd )
         NtUserNotifyWinEvent( EVENT_OBJECT_FOCUS, hwnd, OBJID_CLIENT, 0 );
 
         send_message( hwnd, WM_SETFOCUS, (WPARAM)previous, 0 );
+
+        if (is_text_input_window( hwnd )) notify_show_soft_keyboard();
     }
     return previous;
 }
