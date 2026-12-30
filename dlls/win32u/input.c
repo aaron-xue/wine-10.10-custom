@@ -1949,26 +1949,30 @@ static void notify_show_soft_keyboard(void)
             (struct sockaddr *)&addr, sizeof(addr) );
 }
 
-/* Window classes that expect text input. */
+/* Window classes that expect text input. These must be declared as explicit
+ * 16-bit WCHAR arrays rather than L"..." literals, because this file is built
+ * as Unix code where wchar_t is 32-bit. */
 static BOOL is_text_input_window( HWND hwnd )
 {
+    static const WCHAR editW[] = {'E','d','i','t',0};
+    static const WCHAR richeditW[] = {'R','i','c','h','E','d','i','t',0};
+    static const WCHAR richedit20aW[] = {'R','i','c','h','E','d','i','t','2','0','A',0};
+    static const WCHAR richedit20wW[] = {'R','i','c','h','E','d','i','t','2','0','W',0};
+    static const WCHAR richedit50wW[] = {'R','i','c','h','E','d','i','t','5','0','W',0};
+    static const WCHAR scintillaW[] = {'S','c','i','n','t','i','l','l','a',0};
+    static const WCHAR comboboxW[] = {'C','o','m','b','o','B','o','x',0};
+    static const WCHAR comboboxex32W[] = {'C','o','m','b','o','B','o','x','E','x','3','2',0};
+    static const WCHAR teditW[] = {'T','E','d','i','t',0};
+    static const WCHAR tmemoW[] = {'T','M','e','m','o',0};
+    static const WCHAR tricheditW[] = {'T','R','i','c','h','E','d','i','t',0};
+    static const WCHAR trichedit50W[] = {'T','R','i','c','h','E','d','i','t','5','0',0};
+    static const WCHAR tcomboboxeditW[] = {'T','C','o','m','b','o','B','o','x','E','d','i','t',0};
+    static const WCHAR atleditW[] = {'A','T','L',':','E','d','i','t',0};
     static const WCHAR *text_input_classes[] =
     {
-        L"Edit",
-        L"RichEdit",
-        L"RichEdit20A",
-        L"RichEdit20W",
-        L"RichEdit50W",
-        L"RICHEDIT50W",
-        L"Scintilla",
-        L"ComboBox",
-        L"ComboBoxEx32",
-        L"TEdit",
-        L"TMemo",
-        L"TRichEdit",
-        L"TRichEdit50",
-        L"TComboBoxEdit",
-        L"ATL:Edit",
+        editW, richeditW, richedit20aW, richedit20wW, richedit50wW,
+        scintillaW, comboboxW, comboboxex32W, teditW, tmemoW, tricheditW,
+        trichedit50W, tcomboboxeditW, atleditW
     };
     UNICODE_STRING name;
     WCHAR buffer[64];
