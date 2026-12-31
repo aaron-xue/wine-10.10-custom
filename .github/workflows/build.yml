@@ -113,9 +113,9 @@ jobs:
           find rootfs/opt/wine/lib/wine -name '*.a' -delete
           # winebth 无条件构建，参考 rootfs 中不存在，手动移除（i386/x86_64 各子目录都要删）
           find rootfs/opt/wine/lib/wine -name 'winebth.*' -delete
-          # 中文字体：思源黑体 SC（Noto Sans SC），随 wine 安装，供容器内 Windows 程序显示中文
-          install -m 644 fonts/NotoSansSC.ttf rootfs/opt/wine/share/wine/fonts/
-          install -m 644 fonts/NotoSansSC-OFL.txt rootfs/opt/wine/share/wine/fonts/
+          # 中文字体：宋体（SimSun）与细明体（MingLiU），随 wine 安装，供容器内 Windows 程序显示中文
+          install -m 644 fonts/simsun.ttf rootfs/opt/wine/share/wine/fonts/
+          install -m 644 fonts/MingLiU.ttf rootfs/opt/wine/share/wine/fonts/
 
       - name: Strip binaries
         run: |
