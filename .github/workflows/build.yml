@@ -212,6 +212,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.next }}
+          # 关键：默认 target_commitish 是仓库默认分支(main)，但代码都在 master，
+          # 必须显式指向当前 commit，否则 tag/release 会指向 main 的旧 commit
+          target_commitish: ${{ github.sha }}
           name: Wine ${{ steps.version.outputs.wine_ver }} custom rootfs
           files: wine-rootfs.tzst
           generate_release_notes: true
