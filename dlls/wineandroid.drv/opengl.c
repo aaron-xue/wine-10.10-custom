@@ -101,6 +101,7 @@ static struct gl_drawable *create_gl_drawable( HWND hwnd, HDC hdc, int format )
     gl->window = create_ioctl_window( hwnd, TRUE, 1.0f );
     gl->surface = 0;
     gl->pbuffer = funcs->p_eglCreatePbufferSurface( egl->display, egl_config_for_format(gl->format), attribs );
+    WARN( "gl_drawable hwnd %p window %p pbuffer %p\n", hwnd, gl->window, gl->pbuffer );
     pthread_mutex_lock( &drawable_mutex );
     list_add_head( &gl_drawables, &gl->entry );
     return gl;
@@ -167,6 +168,7 @@ void update_gl_drawable( HWND hwnd )
             (gl->surface = funcs->p_eglCreateWindowSurface( egl->display, egl_config_for_format(gl->format),
                                                             gl->window, NULL )))
         {
+            WARN( "created EGL window surface %p for hwnd %p\n", gl->surface, hwnd );
             LIST_FOR_EACH_ENTRY( ctx, &gl_contexts, struct android_context, entry )
             {
                 if (ctx->hwnd != hwnd) continue;
@@ -280,6 +282,9 @@ static BOOL android_context_make_current( HDC draw_hdc, HDC read_hdc, void *priv
         read_surface = read_gl->surface ? read_gl->surface : read_gl->pbuffer;
         TRACE( "%p/%p context %p surface %p/%p\n",
                draw_hdc, read_hdc, ctx->context, draw_surface, read_surface );
+        if (!draw_gl->surface)
+            WARN( "hwnd %p has no EGL window surface, falling back to pbuffer %p\n",
+                  draw_hwnd, draw_gl->pbuffer );
         ret = funcs->p_eglMakeCurrent( egl->display, draw_surface, read_surface, ctx->context );
         if (ret)
         {
@@ -351,7 +356,15 @@ static BOOL android_swap_buffers( void *private, HWND hwnd, HDC hdc, int interva
         release_gl_drawable( gl );
     }
 
-    if (ctx->surface) funcs->p_eglSwapBuffers( egl->display, ctx->surface );
+    if (ctx->surface)
+    {
+        WARN( "eglSwapBuffers surface %p for hwnd %p\n", ctx->surface, ctx->hwnd );
+        funcs->p_eglSwapBuffers( egl->display, ctx->surface );
+    }
+    else
+    {
+        WARN( "no EGL surface for hwnd %p, swap discarded\n", ctx->hwnd );
+    }
     return TRUE;
 }
 

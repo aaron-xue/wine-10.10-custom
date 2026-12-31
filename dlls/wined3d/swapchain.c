@@ -605,10 +605,17 @@ static void swapchain_gl_present(struct wined3d_swapchain *swapchain,
             || (pixel_format->swap_method != WGL_SWAP_COPY_ARB
             && swapchain_present_is_partial_copy(swapchain, dst_rect)))
     {
+        WARN("present: win %p dc %p (backup_dc %p) using GDI blit\n",
+                swapchain->win_handle, context_gl->dc,
+                wined3d_device_gl(swapchain->device)->backup_dc);
         swapchain_blit_gdi(swapchain, context, src_rect, dst_rect);
     }
     else
     {
+        WARN("present: win %p dc %p (backup_dc %p) using wglSwapBuffers\n",
+                swapchain->win_handle, context_gl->dc,
+                wined3d_device_gl(swapchain->device)->backup_dc);
+
         gl_info = context_gl->gl_info;
 
         swapchain_gl_set_swap_interval(swapchain, context_gl, swap_interval);

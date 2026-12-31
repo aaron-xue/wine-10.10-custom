@@ -130,6 +130,9 @@ HRESULT ddraw_surface_update_frontbuffer(struct ddraw_surface *surface,
         if (read)
             return DD_OK;
 
+        TRACE("present path: swapchain %p window %p cooplevel %#lx.\n",
+                ddraw->wined3d_swapchain, ddraw->swapchain_window, ddraw->cooperative_level);
+
         dst_texture = wined3d_swapchain_get_back_buffer(ddraw->wined3d_swapchain, 0);
 
         if (SUCCEEDED(hr = wined3d_device_context_blt(ddraw->immediate_context, dst_texture, 0, rect,
@@ -141,6 +144,9 @@ HRESULT ddraw_surface_update_frontbuffer(struct ddraw_surface *surface,
         }
         return hr;
     }
+
+    TRACE("gdi fallback path: swapchain %p window %p cooplevel %#lx.\n",
+            ddraw->wined3d_swapchain, ddraw->swapchain_window, ddraw->cooperative_level);
 
     wined3d_texture = ddraw_surface_get_default_texture(surface, read ? (rect ? DDRAW_SURFACE_RW : DDRAW_SURFACE_WRITE)
             : DDRAW_SURFACE_READ);
