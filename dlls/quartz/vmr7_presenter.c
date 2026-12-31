@@ -363,6 +363,16 @@ static HRESULT WINAPI windowless_control_SetVideoClippingWindow(
 
     TRACE("iface %p, window %p.\n", iface, window);
 
+    /* The DirectDraw object was created with a NULL window in
+     * SetCooperativeLevel, which makes ddraw present to a hidden window it
+     * creates internally. Re-bind the swapchain to the actual video window
+     * so that the primary surface is presented to the correct window. */
+    if (window && presenter->window != window)
+    {
+        if (FAILED(hr = IDirectDraw7_SetCooperativeLevel(presenter->ddraw, window, DDSCL_NORMAL)))
+            ERR("Failed to set cooperative level, hr %#lx.\n", hr);
+    }
+
     if (FAILED(hr = IDirectDraw7_CreateClipper(presenter->ddraw, 0, &clipper, NULL)))
         ERR("Failed to create clipper, hr %#lx.\n", hr);
     if (FAILED(hr = IDirectDrawClipper_SetHWnd(clipper, 0, window)))
