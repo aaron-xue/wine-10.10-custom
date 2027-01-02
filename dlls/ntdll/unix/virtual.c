@@ -3107,6 +3107,41 @@ static unsigned int find_arena_setup( const BYTE *code, SIZE_T size, SIZE_T *reg
     return count;
 }
 
+/* Finds an arena setup that hardcodes only two sizes (no separate arena end): the region
+ * size is passed to VirtualAlloc through an indirect call right after the mov, and the step
+ * size is stored into an arena slot right after its own mov. Matches games such as Digimon
+ * Story Time Stranger, whose arena allocator reserves a single region and records its size.
+ * Returns the number of matches; offsets are those of the last. */
+static unsigned int find_arena_setup_2const( const BYTE *code, SIZE_T size,
+                                             SIZE_T *region, SIZE_T *step )
+{
+    unsigned int count = 0;
+    SIZE_T a, s, j;
+
+    if (size < 16) return 0;
+    for (a = 0; a + 10 <= size; a++)
+    {
+        if (!is_mov_imm64( code, size, a, ARENA_STEP )) continue;
+        /* the region size is consumed by an indirect call [rip+disp32] right after */
+        for (j = a + 10; j <= a + 0x20 && j + 6 <= size; j++)
+            if (code[j] == 0xff && code[j + 1] == 0x15) break;
+        if (j > a + 0x20) continue;
+        /* the step mov is stored into an arena slot (mov [mem], r64) nearby */
+        for (s = a + 10; s <= a + 0x100 && s + 12 <= size; s++)
+        {
+            if (!is_mov_imm64( code, size, s, ARENA_STEP )) continue;
+            if ((code[s + 10] != 0x48 && code[s + 10] != 0x49) || code[s + 11] != 0x89) continue;
+            if ((code[s + 12] >> 6) == 3) continue; /* register operand, not a memory store */
+            if (((code[s + 12] >> 3) & 7) != mov_imm64_reg( code, s )) continue;
+            *region = a;
+            *step = s;
+            count++;
+            break;
+        }
+    }
+    return count;
+}
+
 static void fix_arena_layout( char *ptr, SIZE_T total_size, const IMAGE_NT_HEADERS *nt,
                               const IMAGE_SECTION_HEADER *sec, const WCHAR *filename )
 {
@@ -3114,6 +3149,7 @@ static void fix_arena_layout( char *ptr, SIZE_T total_size, const IMAGE_NT_HEADE
     const char *env = getenv( "WINE_DISABLE_IMAGE_LAYOUT_FIX" );
     SIZE_T region = 0, end = 0, step = 0, start = 0, size, r, e, s;
     unsigned int i, count = 0, n;
+    BOOL has_end = FALSE;
     char *image_end = ptr + total_size;
 
     if (env && atoi( env )) return;
@@ -3136,6 +3172,14 @@ static void fix_arena_layout( char *ptr, SIZE_T total_size, const IMAGE_NT_HEADE
             region = r;
             end = e;
             step = s;
+            has_end = TRUE;
+            count += n;
+        }
+        else if ((n = find_arena_setup_2const( (BYTE *)ptr + sec[i].VirtualAddress, size, &r, &s )))
+        {
+            start = sec[i].VirtualAddress;
+            region = r;
+            step = s;
             count += n;
         }
     }
@@ -3143,10 +3187,10 @@ static void fix_arena_layout( char *ptr, SIZE_T total_size, const IMAGE_NT_HEADE
     if (count != 1) return;
 
     memcpy( ptr + start + region + 2, &new_step, sizeof(new_step) );
-    memcpy( ptr + start + end + 2, &new_end, sizeof(new_end) );
+    if (has_end) memcpy( ptr + start + end + 2, &new_end, sizeof(new_end) );
     memcpy( ptr + start + step + 2, &new_step, sizeof(new_step) );
     WARN_(module)( "%s: arena layout scaled down to fit the host address space, at rva %lx %lx %lx\n",
-                   debugstr_w(filename), start + region, start + end, start + step );
+                   debugstr_w(filename), start + region, has_end ? start + end : 0, start + step );
 }
 
 #endif /* _WIN64 */
